@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>NHS Diagnosis Alluvial Diagram 2019–2024</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: 'Segoe UI', sans-serif;
+  background: #0e1015;
+  color: #ddd;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+}
+#header { padding: 10px 16px 3px; flex-shrink: 0; }
+#header h1 { font-size: 14px; font-weight: 600; color: #fff; }
+#header p  { font-size: 10px; color: #444; margin-top: 2px; }
+#controls {
+  display: flex; flex-wrap: wrap; gap: 5px;
+  padding: 5px 16px 6px; flex-shrink: 0; align-items: center;
+}
+.lbl { font-size: 10px; color: #555; margin-right: 2px; }
+.chip {
+  cursor: pointer; padding: 3px 10px; border-radius: 20px;
+  font-size: 10px; font-weight: 700; border: 1.5px solid;
+  transition: opacity .15s; user-select: none; letter-spacing:.3px;
+}
+.chip.off { opacity: 0.2; }
+#reset {
+  margin-left: auto; padding: 3px 11px; border-radius: 12px;
+  font-size: 10px; background: #18191f; border: 1px solid #333;
+  color: #777; cursor: pointer;
+}
+#reset:hover { color: #fff; border-color: #666; }
+#wrap { flex: 1; min-height: 0; position: relative; }
+canvas { position: absolute; top: 0; left: 0; }
+#tip {
+  position: fixed; display: none; pointer-events: none; z-index: 99;
+  background: rgba(6,7,12,.97); border: 1px solid #252535;
+  border-radius: 6px; padding: 8px 13px;
+  font-size: 12px; color: #e8e8e8; max-width: 320px; line-height: 1.75;
+}
+#tip b { color: #fff; }
+.dot { display:inline-block; width:9px; height:9px; border-radius:50%;
+       margin-right:5px; vertical-align:middle; }
+</style>
+</head>
+<body>
+<div id="header">
+  <h1>NHS Finished Admission Episodes — Year → Diagnosis → Admission Type &nbsp;2019–2024</h1>
+  <p>Hover flows for values · Click a node to highlight its connections · Click chip to filter by year or type</p>
+</div>
+<div id="controls"></div>
+<div id="wrap"><canvas id="bg"></canvas><canvas id="fg"></canvas></div>
+<div id="tip"></div>
+<script>
+// ── DATA ──────────────────────────────────────────────────────────────────
+const RAW = [{"Diagnosis code and description": "A00-A99 (Infectious & Parasitic)", "Year": 2019, "Finished Admission Episodes": 324545.0, "emergency": 274156.0, "waiting": 39700.0, "planned": 7920.0, "others": 2769.0}, {"Diagnosis code and description": "A00-A99 (Infectious & Parasitic)", "Year": 2020, "Finished Admission Episodes": 308243.0, "emergency": 261684.0, "waiting": 36451.0, "planned": 7667.0, "others": 2441.0}, {"Diagnosis code and description": "A00-A99 (Infectious & Parasitic)", "Year": 2021, "Finished Admission Episodes": 194021.0, "emergency": 166062.0, "waiting": 21934.0, "planned": 4385.0, "others": 1640.0}, {"Diagnosis code and description": "A00-A99 (Infectious & Parasitic)", "Year": 2022, "Finished Admission Episodes": 250954.0, "emergency": 214702.0, "waiting": 28993.0, "planned": 5388.0, "others": 1871.0}, {"Diagnosis code and description": "A00-A99 (Infectious & Parasitic)", "Year": 2023, "Finished Admission Episodes": 263790.0, "emergency": 223602.0, "waiting": 32400.0, "planned": 5802.0, "others": 1986.0}, {"Diagnosis code and description": "A00-A99 (Infectious & Parasitic)", "Year": 2024, "Finished Admission Episodes": 273681.0, "emergency": 235065.0, "waiting": 30430.0, "planned": 6289.0, "others": 1897.0}, {"Diagnosis code and description": "B00-B99 (Infectious & Parasitic)", "Year": 2019, "Finished Admission Episodes": 156492.0, "emergency": 142061.0, "waiting": 9778.0, "planned": 3909.0, "others": 744.0}, {"Diagnosis code and description": "B00-B99 (Infectious & Parasitic)", "Year": 2020, "Finished Admission Episodes": 146458.0, "emergency": 132017.0, "waiting": 9961.0, "planned": 3761.0, "others": 719.0}, {"Diagnosis code and description": "B00-B99 (Infectious & Parasitic)", "Year": 2021, "Finished Admission Episodes": 70523.0, "emergency": 62240.0, "waiting": 5932.0, "planned": 1866.0, "others": 485.0}, {"Diagnosis code and description": "B00-B99 (Infectious & Parasitic)", "Year": 2022, "Finished Admission Episodes": 132815.0, "emergency": 120480.0, "waiting": 8798.0, "planned": 2866.0, "others": 671.0}, {"Diagnosis code and description": "B00-B99 (Infectious & Parasitic)", "Year": 2023, "Finished Admission Episodes": 125359.0, "emergency": 111841.0, "waiting": 9859.0, "planned": 2925.0, "others": 734.0}, {"Diagnosis code and description": "B00-B99 (Infectious & Parasitic)", "Year": 2024, "Finished Admission Episodes": 132070.0, "emergency": 117494.0, "waiting": 10856.0, "planned": 3012.0, "others": 708.0}, {"Diagnosis code and description": "C00-C99 (Neoplasms)", "Year": 2019, "Finished Admission Episodes": 1659292.0, "emergency": 126290.0, "waiting": 655150.0, "planned": 872676.0, "others": 5176.0}, {"Diagnosis code and description": "C00-C99 (Neoplasms)", "Year": 2020, "Finished Admission Episodes": 1712690.0, "emergency": 127549.0, "waiting": 678325.0, "planned": 901765.0, "others": 5051.0}, {"Diagnosis code and description": "C00-C99 (Neoplasms)", "Year": 2021, "Finished Admission Episodes": 1439744.0, "emergency": 120100.0, "waiting": 601298.0, "planned": 714292.0, "others": 4054.0}, {"Diagnosis code and description": "C00-C99 (Neoplasms)", "Year": 2022, "Finished Admission Episodes": 1704939.0, "emergency": 128759.0, "waiting": 693587.0, "planned": 878225.0, "others": 4368.0}, {"Diagnosis code and description": "C00-C99 (Neoplasms)", "Year": 2023, "Finished Admission Episodes": 1782689.0, "emergency": 124566.0, "waiting": 736353.0, "planned": 916908.0, "others": 4862.0}, {"Diagnosis code and description": "C00-C99 (Neoplasms)", "Year": 2024, "Finished Admission Episodes": 1871444.0, "emergency": 126194.0, "waiting": 832467.0, "planned": 908454.0, "others": 4329.0}, {"Diagnosis code and description": "D00-D89 (Blood/Immune)", "Year": 2019, "Finished Admission Episodes": 824743.0, "emergency": 97074.0, "waiting": 455915.0, "planned": 269472.0, "others": 2282.0}, {"Diagnosis code and description": "D00-D89 (Blood/Immune)", "Year": 2020, "Finished Admission Episodes": 859350.0, "emergency": 100765.0, "waiting": 480012.0, "planned": 276230.0, "others": 2343.0}, {"Diagnosis code and description": "D00-D89 (Blood/Immune)", "Year": 2021, "Finished Admission Episodes": 634203.0, "emergency": 92898.0, "waiting": 340991.0, "planned": 198312.0, "others": 2002.0}, {"Diagnosis code and description": "D00-D89 (Blood/Immune)", "Year": 2022, "Finished Admission Episodes": 825961.0, "emergency": 113737.0, "waiting": 483301.0, "planned": 226896.0, "others": 2027.0}, {"Diagnosis code and description": "D00-D89 (Blood/Immune)", "Year": 2023, "Finished Admission Episodes": 879982.0, "emergency": 115371.0, "waiting": 531625.0, "planned": 230778.0, "others": 2208.0}, {"Diagnosis code and description": "D00-D89 (Blood/Immune)", "Year": 2024, "Finished Admission Episodes": 944940.0, "emergency": 121944.0, "waiting": 587857.0, "planned": 232713.0, "others": 2426.0}, {"Diagnosis code and description": "E00-E90 (Endocrine)", "Year": 2019, "Finished Admission Episodes": 309946.0, "emergency": 144607.0, "waiting": 67231.0, "planned": 96216.0, "others": 1892.0}, {"Diagnosis code and description": "E00-E90 (Endocrine)", "Year": 2020, "Finished Admission Episodes": 328467.0, "emergency": 151740.0, "waiting": 75392.0, "planned": 99291.0, "others": 2044.0}, {"Diagnosis code and description": "E00-E90 (Endocrine)", "Year": 2021, "Finished Admission Episodes": 272356.0, "emergency": 141763.0, "waiting": 55743.0, "planned": 73055.0, "others": 1795.0}, {"Diagnosis code and description": "E00-E90 (Endocrine)", "Year": 2022, "Finished Admission Episodes": 334016.0, "emergency": 161308.0, "waiting": 82574.0, "planned": 88154.0, "others": 1980.0}, {"Diagnosis code and description": "E00-E90 (Endocrine)", "Year": 2023, "Finished Admission Episodes": 341720.0, "emergency": 161118.0, "waiting": 89445.0, "planned": 88868.0, "others": 2289.0}, {"Diagnosis code and description": "E00-E90 (Endocrine)", "Year": 2024, "Finished Admission Episodes": 372961.0, "emergency": 171766.0, "waiting": 105090.0, "planned": 93827.0, "others": 2278.0}, {"Diagnosis code and description": "F00-F99 (Mental/Behavioral)", "Year": 2019, "Finished Admission Episodes": 175879.0, "emergency": 145554.0, "waiting": 11198.0, "planned": 13753.0, "others": 5374.0}, {"Diagnosis code and description": "F00-F99 (Mental/Behavioral)", "Year": 2020, "Finished Admission Episodes": 171757.0, "emergency": 146042.0, "waiting": 10200.0, "planned": 10573.0, "others": 4942.0}, {"Diagnosis code and description": "F00-F99 (Mental/Behavioral)", "Year": 2021, "Finished Admission Episodes": 154608.0, "emergency": 135533.0, "waiting": 7377.0, "planned": 8081.0, "others": 3617.0}, {"Diagnosis code and description": "F00-F99 (Mental/Behavioral)", "Year": 2022, "Finished Admission Episodes": 154412.0, "emergency": 133654.0, "waiting": 8743.0, "planned": 8130.0, "others": 3885.0}, {"Diagnosis code and description": "F00-F99 (Mental/Behavioral)", "Year": 2023, "Finished Admission Episodes": 135563.0, "emergency": 114666.0, "waiting": 8659.0, "planned": 7780.0, "others": 4458.0}, {"Diagnosis code and description": "F00-F99 (Mental/Behavioral)", "Year": 2024, "Finished Admission Episodes": 140611.0, "emergency": 120646.0, "waiting": 9352.0, "planned": 7271.0, "others": 3342.0}, {"Diagnosis code and description": "G00-G99 (Nervous System)", "Year": 2019, "Finished Admission Episodes": 376551.0, "emergency": 134687.0, "waiting": 148886.0, "planned": 88803.0, "others": 4175.0}, {"Diagnosis code and description": "G00-G99 (Nervous System)", "Year": 2020, "Finished Admission Episodes": 385177.0, "emergency": 137294.0, "waiting": 154421.0, "planned": 89242.0, "others": 4220.0}, {"Diagnosis code and description": "G00-G99 (Nervous System)", "Year": 2021, "Finished Admission Episodes": 286586.0, "emergency": 125761.0, "waiting": 82776.0, "planned": 74720.0, "others": 3329.0}, {"Diagnosis code and description": "G00-G99 (Nervous System)", "Year": 2022, "Finished Admission Episodes": 361465.0, "emergency": 137572.0, "waiting": 128377.0, "planned": 91824.0, "others": 3692.0}, {"Diagnosis code and description": "G00-G99 (Nervous System)", "Year": 2023, "Finished Admission Episodes": 361831.0, "emergency": 122300.0, "waiting": 138913.0, "planned": 97061.0, "others": 3557.0}, {"Diagnosis code and description": "G00-G99 (Nervous System)", "Year": 2024, "Finished Admission Episodes": 387928.0, "emergency": 134971.0, "waiting": 153137.0, "planned": 96588.0, "others": 3232.0}, {"Diagnosis code and description": "H00-H59 (Eye/Ear)", "Year": 2019, "Finished Admission Episodes": 806846.0, "emergency": 61489.0, "waiting": 654307.0, "planned": 90338.0, "others": 712.0}, {"Diagnosis code and description": "H00-H59 (Eye/Ear)", "Year": 2020, "Finished Admission Episodes": 845686.0, "emergency": 66056.0, "waiting": 668248.0, "planned": 110560.0, "others": 822.0}, {"Diagnosis code and description": "H00-H59 (Eye/Ear)", "Year": 2021, "Finished Admission Episodes": 491491.0, "emergency": 47761.0, "waiting": 348091.0, "planned": 95156.0, "others": 483.0}, {"Diagnosis code and description": "H00-H59 (Eye/Ear)", "Year": 2022, "Finished Admission Episodes": 831903.0, "emergency": 59629.0, "waiting": 632200.0, "planned": 139458.0, "others": 616.0}, {"Diagnosis code and description": "H00-H59 (Eye/Ear)", "Year": 2023, "Finished Admission Episodes": 997822.0, "emergency": 63479.0, "waiting": 747190.0, "planned": 186376.0, "others": 777.0}, {"Diagnosis code and description": "H00-H59 (Eye/Ear)", "Year": 2024, "Finished Admission Episodes": 1112460.0, "emergency": 69684.0, "waiting": 832294.0, "planned": 209795.0, "others": 687.0}, {"Diagnosis code and description": "I00-I99 (Circulatory)", "Year": 2019, "Finished Admission Episodes": 947224.0, "emergency": 573573.0, "waiting": 289403.0, "planned": 47730.0, "others": 36518.0}, {"Diagnosis code and description": "I00-I99 (Circulatory)", "Year": 2020, "Finished Admission Episodes": 964163.0, "emergency": 595834.0, "waiting": 282154.0, "planned": 48775.0, "others": 37400.0}, {"Diagnosis code and description": "I00-I99 (Circulatory)", "Year": 2021, "Finished Admission Episodes": 799971.0, "emergency": 556810.0, "waiting": 178985.0, "planned": 32337.0, "others": 31839.0}, {"Diagnosis code and description": "I00-I99 (Circulatory)", "Year": 2022, "Finished Admission Episodes": 936556.0, "emergency": 619283.0, "waiting": 241364.0, "planned": 40317.0, "others": 35592.0}, {"Diagnosis code and description": "I00-I99 (Circulatory)", "Year": 2023, "Finished Admission Episodes": 922621.0, "emergency": 595461.0, "waiting": 252019.0, "planned": 42220.0, "others": 32921.0}, {"Diagnosis code and description": "I00-I99 (Circulatory)", "Year": 2024, "Finished Admission Episodes": 993424.0, "emergency": 639908.0, "waiting": 274790.0, "planned": 45796.0, "others": 32930.0}, {"Diagnosis code and description": "J00-J99 (Respiratory)", "Year": 2019, "Finished Admission Episodes": 1094428.0, "emergency": 892913.0, "waiting": 153125.0, "planned": 39349.0, "others": 9041.0}, {"Diagnosis code and description": "J00-J99 (Respiratory)", "Year": 2020, "Finished Admission Episodes": 1125884.0, "emergency": 929878.0, "waiting": 147470.0, "planned": 40065.0, "others": 8471.0}, {"Diagnosis code and description": "J00-J99 (Respiratory)", "Year": 2021, "Finished Admission Episodes": 500108.0, "emergency": 413473.0, "waiting": 61635.0, "planned": 20794.0, "others": 4206.0}, {"Diagnosis code and description": "J00-J99 (Respiratory)", "Year": 2022, "Finished Admission Episodes": 809087.0, "emergency": 670901.0, "waiting": 104511.0, "planned": 27936.0, "others": 5739.0}, {"Diagnosis code and description": "J00-J99 (Respiratory)", "Year": 2023, "Finished Admission Episodes": 960776.0, "emergency": 802756.0, "waiting": 121586.0, "planned": 30055.0, "others": 6379.0}, {"Diagnosis code and description": "J00-J99 (Respiratory)", "Year": 2024, "Finished Admission Episodes": 1054030.0, "emergency": 868212.0, "waiting": 145048.0, "planned": 34044.0, "others": 6726.0}, {"Diagnosis code and description": "K00-K93 (Digestive)", "Year": 2019, "Finished Admission Episodes": 2258974.0, "emergency": 563562.0, "waiting": 1425200.0, "planned": 265204.0, "others": 5008.0}, {"Diagnosis code and description": "K00-K93 (Digestive)", "Year": 2020, "Finished Admission Episodes": 2301892.0, "emergency": 581043.0, "waiting": 1441884.0, "planned": 273960.0, "others": 5005.0}, {"Diagnosis code and description": "K00-K93 (Digestive)", "Year": 2021, "Finished Admission Episodes": 1592732.0, "emergency": 538048.0, "waiting": 856065.0, "planned": 194302.0, "others": 4317.0}, {"Diagnosis code and description": "K00-K93 (Digestive)", "Year": 2022, "Finished Admission Episodes": 2138229.0, "emergency": 587214.0, "waiting": 1281687.0, "planned": 264739.0, "others": 4589.0}, {"Diagnosis code and description": "K00-K93 (Digestive)", "Year": 2023, "Finished Admission Episodes": 2214987.0, "emergency": 565132.0, "waiting": 1374585.0, "planned": 270628.0, "others": 4642.0}, {"Diagnosis code and description": "K00-K93 (Digestive)", "Year": 2024, "Finished Admission Episodes": 2345848.0, "emergency": 619962.0, "waiting": 1437642.0, "planned": 283876.0, "others": 4368.0}, {"Diagnosis code and description": "L00-L99 (Skin)", "Year": 2019, "Finished Admission Episodes": 365794.0, "emergency": 195516.0, "waiting": 145502.0, "planned": 22649.0, "others": 2127.0}, {"Diagnosis code and description": "L00-L99 (Skin)", "Year": 2020, "Finished Admission Episodes": 382182.0, "emergency": 205483.0, "waiting": 149981.0, "planned": 24658.0, "others": 2060.0}, {"Diagnosis code and description": "L00-L99 (Skin)", "Year": 2021, "Finished Admission Episodes": 254892.0, "emergency": 151583.0, "waiting": 83889.0, "planned": 18003.0, "others": 1417.0}, {"Diagnosis code and description": "L00-L99 (Skin)", "Year": 2022, "Finished Admission Episodes": 326935.0, "emergency": 177999.0, "waiting": 126609.0, "planned": 20777.0, "others": 1550.0}, {"Diagnosis code and description": "L00-L99 (Skin)", "Year": 2023, "Finished Admission Episodes": 356345.0, "emergency": 186931.0, "waiting": 145245.0, "planned": 22613.0, "others": 1556.0}, {"Diagnosis code and description": "L00-L99 (Skin)", "Year": 2024, "Finished Admission Episodes": 399877.0, "emergency": 206898.0, "waiting": 166100.0, "planned": 25234.0, "others": 1645.0}, {"Diagnosis code and description": "M00-M99 (Musculoskeletal)", "Year": 2019, "Finished Admission Episodes": 1305064.0, "emergency": 292172.0, "waiting": 839880.0, "planned": 167871.0, "others": 5141.0}, {"Diagnosis code and description": "M00-M99 (Musculoskeletal)", "Year": 2020, "Finished Admission Episodes": 1258674.0, "emergency": 303196.0, "waiting": 789985.0, "planned": 160045.0, "others": 5448.0}, {"Diagnosis code and description": "M00-M99 (Musculoskeletal)", "Year": 2021, "Finished Admission Episodes": 691740.0, "emergency": 260253.0, "waiting": 326140.0, "planned": 101233.0, "others": 4114.0}, {"Diagnosis code and description": "M00-M99 (Musculoskeletal)", "Year": 2022, "Finished Admission Episodes": 1063285.0, "emergency": 306329.0, "waiting": 613703.0, "planned": 138738.0, "others": 4515.0}, {"Diagnosis code and description": "M00-M99 (Musculoskeletal)", "Year": 2023, "Finished Admission Episodes": 1093323.0, "emergency": 281562.0, "waiting": 662673.0, "planned": 144532.0, "others": 4556.0}, {"Diagnosis code and description": "M00-M99 (Musculoskeletal)", "Year": 2024, "Finished Admission Episodes": 1185879.0, "emergency": 314071.0, "waiting": 711895.0, "planned": 155027.0, "others": 4886.0}, {"Diagnosis code and description": "N00-N99 (Genitourinary)", "Year": 2019, "Finished Admission Episodes": 930993.0, "emergency": 417427.0, "waiting": 437428.0, "planned": 70725.0, "others": 5413.0}, {"Diagnosis code and description": "N00-N99 (Genitourinary)", "Year": 2020, "Finished Admission Episodes": 923091.0, "emergency": 420817.0, "waiting": 428729.0, "planned": 68000.0, "others": 5545.0}, {"Diagnosis code and description": "N00-N99 (Genitourinary)", "Year": 2021, "Finished Admission Episodes": 644199.0, "emergency": 351007.0, "waiting": 242409.0, "planned": 45858.0, "others": 4925.0}, {"Diagnosis code and description": "N00-N99 (Genitourinary)", "Year": 2022, "Finished Admission Episodes": 823114.0, "emergency": 391019.0, "waiting": 362993.0, "planned": 63813.0, "others": 5289.0}, {"Diagnosis code and description": "N00-N99 (Genitourinary)", "Year": 2023, "Finished Admission Episodes": 838450.0, "emergency": 383477.0, "waiting": 387369.0, "planned": 62279.0, "others": 5325.0}, {"Diagnosis code and description": "N00-N99 (Genitourinary)", "Year": 2024, "Finished Admission Episodes": 908713.0, "emergency": 417186.0, "waiting": 414051.0, "planned": 72109.0, "others": 5367.0}, {"Diagnosis code and description": "O00-O99 (Pregnancy/Birth)", "Year": 2019, "Finished Admission Episodes": 1210033.0, "emergency": 133363.0, "waiting": 66808.0, "planned": 20012.0, "others": 989850.0}, {"Diagnosis code and description": "O00-O99 (Pregnancy/Birth)", "Year": 2020, "Finished Admission Episodes": 1188131.0, "emergency": 132622.0, "waiting": 65713.0, "planned": 19870.0, "others": 969926.0}, {"Diagnosis code and description": "O00-O99 (Pregnancy/Birth)", "Year": 2021, "Finished Admission Episodes": 1097339.0, "emergency": 124246.0, "waiting": 45195.0, "planned": 16976.0, "others": 910922.0}, {"Diagnosis code and description": "O00-O99 (Pregnancy/Birth)", "Year": 2022, "Finished Admission Episodes": 1184162.0, "emergency": 138093.0, "waiting": 58169.0, "planned": 18373.0, "others": 969527.0}, {"Diagnosis code and description": "O00-O99 (Pregnancy/Birth)", "Year": 2023, "Finished Admission Episodes": 1199569.0, "emergency": 137330.0, "waiting": 63202.0, "planned": 19457.0, "others": 979580.0}, {"Diagnosis code and description": "O00-O99 (Pregnancy/Birth)", "Year": 2024, "Finished Admission Episodes": 1273807.0, "emergency": 151581.0, "waiting": 66154.0, "planned": 24647.0, "others": 1031425.0}, {"Diagnosis code and description": "P00-P96 (Perinatal)", "Year": 2019, "Finished Admission Episodes": 250698.0, "emergency": 50818.0, "waiting": 2471.0, "planned": 2859.0, "others": 194550.0}, {"Diagnosis code and description": "P00-P96 (Perinatal)", "Year": 2020, "Finished Admission Episodes": 244878.0, "emergency": 51897.0, "waiting": 2384.0, "planned": 2646.0, "others": 187951.0}, {"Diagnosis code and description": "P00-P96 (Perinatal)", "Year": 2021, "Finished Admission Episodes": 228452.0, "emergency": 45511.0, "waiting": 2353.0, "planned": 2402.0, "others": 178186.0}, {"Diagnosis code and description": "P00-P96 (Perinatal)", "Year": 2022, "Finished Admission Episodes": 235864.0, "emergency": 50304.0, "waiting": 3222.0, "planned": 2378.0, "others": 179960.0}, {"Diagnosis code and description": "P00-P96 (Perinatal)", "Year": 2023, "Finished Admission Episodes": 230500.0, "emergency": 49914.0, "waiting": 3148.0, "planned": 2447.0, "others": 174991.0}, {"Diagnosis code and description": "P00-P96 (Perinatal)", "Year": 2024, "Finished Admission Episodes": 237697.0, "emergency": 52590.0, "waiting": 3327.0, "planned": 2470.0, "others": 179310.0}, {"Diagnosis code and description": "Q00-Q99 (Congenital)", "Year": 2019, "Finished Admission Episodes": 104073.0, "emergency": 10287.0, "waiting": 61402.0, "planned": 19217.0, "others": 13167.0}, {"Diagnosis code and description": "Q00-Q99 (Congenital)", "Year": 2020, "Finished Admission Episodes": 97332.0, "emergency": 10622.0, "waiting": 56491.0, "planned": 18081.0, "others": 12138.0}, {"Diagnosis code and description": "Q00-Q99 (Congenital)", "Year": 2021, "Finished Admission Episodes": 65496.0, "emergency": 10089.0, "waiting": 33685.0, "planned": 10592.0, "others": 11130.0}, {"Diagnosis code and description": "Q00-Q99 (Congenital)", "Year": 2022, "Finished Admission Episodes": 88199.0, "emergency": 10463.0, "waiting": 51955.0, "planned": 14128.0, "others": 11653.0}, {"Diagnosis code and description": "Q00-Q99 (Congenital)", "Year": 2023, "Finished Admission Episodes": 90794.0, "emergency": 10171.0, "waiting": 56897.0, "planned": 12892.0, "others": 10834.0}, {"Diagnosis code and description": "Q00-Q99 (Congenital)", "Year": 2024, "Finished Admission Episodes": 97617.0, "emergency": 10722.0, "waiting": 61771.0, "planned": 13912.0, "others": 11212.0}, {"Diagnosis code and description": "R00-R99 (Symptoms/Clinical)", "Year": 2019, "Finished Admission Episodes": 1929188.0, "emergency": 1299363.0, "waiting": 481401.0, "planned": 102665.0, "others": 45759.0}, {"Diagnosis code and description": "R00-R99 (Symptoms/Clinical)", "Year": 2020, "Finished Admission Episodes": 1857670.0, "emergency": 1253459.0, "waiting": 455594.0, "planned": 91548.0, "others": 57069.0}, {"Diagnosis code and description": "R00-R99 (Symptoms/Clinical)", "Year": 2021, "Finished Admission Episodes": 1517298.0, "emergency": 1094609.0, "waiting": 299133.0, "planned": 61636.0, "others": 61920.0}, {"Diagnosis code and description": "R00-R99 (Symptoms/Clinical)", "Year": 2022, "Finished Admission Episodes": 1780388.0, "emergency": 1235743.0, "waiting": 399060.0, "planned": 78080.0, "others": 67505.0}, {"Diagnosis code and description": "R00-R99 (Symptoms/Clinical)", "Year": 2023, "Finished Admission Episodes": 1727716.0, "emergency": 1159635.0, "waiting": 437562.0, "planned": 85099.0, "others": 45420.0}, {"Diagnosis code and description": "R00-R99 (Symptoms/Clinical)", "Year": 2024, "Finished Admission Episodes": 1907326.0, "emergency": 1307050.0, "waiting": 455036.0, "planned": 85581.0, "others": 59659.0}, {"Diagnosis code and description": "S00-S99 (Injury/Poisoning)", "Year": 2019, "Finished Admission Episodes": 663451.0, "emergency": 544207.0, "waiting": 87607.0, "planned": 17846.0, "others": 13791.0}, {"Diagnosis code and description": "S00-S99 (Injury/Poisoning)", "Year": 2020, "Finished Admission Episodes": 659575.0, "emergency": 542085.0, "waiting": 86838.0, "planned": 16875.0, "others": 13777.0}, {"Diagnosis code and description": "S00-S99 (Injury/Poisoning)", "Year": 2021, "Finished Admission Episodes": 546956.0, "emergency": 465014.0, "waiting": 56241.0, "planned": 14932.0, "others": 10769.0}, {"Diagnosis code and description": "S00-S99 (Injury/Poisoning)", "Year": 2022, "Finished Admission Episodes": 609084.0, "emergency": 499059.0, "waiting": 79251.0, "planned": 19665.0, "others": 11109.0}, {"Diagnosis code and description": "S00-S99 (Injury/Poisoning)", "Year": 2023, "Finished Admission Episodes": 574584.0, "emergency": 462940.0, "waiting": 82572.0, "planned": 18450.0, "others": 10622.0}, {"Diagnosis code and description": "S00-S99 (Injury/Poisoning)", "Year": 2024, "Finished Admission Episodes": 596036.0, "emergency": 478666.0, "waiting": 85720.0, "planned": 20939.0, "others": 10711.0}, {"Diagnosis code and description": "T00-T98 (External Causes)", "Year": 2019, "Finished Admission Episodes": 403247.0, "emergency": 295200.0, "waiting": 82004.0, "planned": 21486.0, "others": 4557.0}, {"Diagnosis code and description": "T00-T98 (External Causes)", "Year": 2020, "Finished Admission Episodes": 406532.0, "emergency": 298638.0, "waiting": 81061.0, "planned": 22376.0, "others": 4457.0}, {"Diagnosis code and description": "T00-T98 (External Causes)", "Year": 2021, "Finished Admission Episodes": 325070.0, "emergency": 258250.0, "waiting": 47562.0, "planned": 15693.0, "others": 3565.0}, {"Diagnosis code and description": "T00-T98 (External Causes)", "Year": 2022, "Finished Admission Episodes": 361439.0, "emergency": 267274.0, "waiting": 70533.0, "planned": 19477.0, "others": 4155.0}, {"Diagnosis code and description": "T00-T98 (External Causes)", "Year": 2023, "Finished Admission Episodes": 343812.0, "emergency": 241993.0, "waiting": 76441.0, "planned": 21539.0, "others": 3839.0}, {"Diagnosis code and description": "T00-T98 (External Causes)", "Year": 2024, "Finished Admission Episodes": 372731.0, "emergency": 260560.0, "waiting": 84729.0, "planned": 23047.0, "others": 4395.0}, {"Diagnosis code and description": "U00-U99 (Special/COVID)", "Year": 2019, "Finished Admission Episodes": 4.0, "emergency": 3.0, "waiting": 0.0, "planned": 0.0, "others": 1.0}, {"Diagnosis code and description": "U00-U99 (Special/COVID)", "Year": 2020, "Finished Admission Episodes": 13725.0, "emergency": 13438.0, "waiting": 44.0, "planned": 58.0, "others": 185.0}, {"Diagnosis code and description": "U00-U99 (Special/COVID)", "Year": 2021, "Finished Admission Episodes": 253696.0, "emergency": 245525.0, "waiting": 1102.0, "planned": 1179.0, "others": 5890.0}, {"Diagnosis code and description": "U00-U99 (Special/COVID)", "Year": 2022, "Finished Admission Episodes": 151650.0, "emergency": 137027.0, "waiting": 5952.0, "planned": 3037.0, "others": 5634.0}, {"Diagnosis code and description": "U00-U99 (Special/COVID)", "Year": 2023, "Finished Admission Episodes": 104145.0, "emergency": 89242.0, "waiting": 7905.0, "planned": 3718.0, "others": 3280.0}, {"Diagnosis code and description": "U00-U99 (Special/COVID)", "Year": 2024, "Finished Admission Episodes": 50570.0, "emergency": 46890.0, "waiting": 1403.0, "planned": 871.0, "others": 1406.0}, {"Diagnosis code and description": "Z00-Z99 (Health Status Factors)", "Year": 2019, "Finished Admission Episodes": 1030033.0, "emergency": 43637.0, "waiting": 283555.0, "planned": 171266.0, "others": 531575.0}, {"Diagnosis code and description": "Z00-Z99 (Health Status Factors)", "Year": 2020, "Finished Admission Episodes": 1021019.0, "emergency": 47431.0, "waiting": 284873.0, "planned": 169854.0, "others": 518861.0}, {"Diagnosis code and description": "Z00-Z99 (Health Status Factors)", "Year": 2021, "Finished Admission Episodes": 751639.0, "emergency": 44301.0, "waiting": 137074.0, "planned": 87400.0, "others": 482864.0}, {"Diagnosis code and description": "Z00-Z99 (Health Status Factors)", "Year": 2022, "Finished Admission Episodes": 875033.0, "emergency": 50092.0, "waiting": 194146.0, "planned": 119006.0, "others": 511789.0}, {"Diagnosis code and description": "Z00-Z99 (Health Status Factors)", "Year": 2023, "Finished Admission Episodes": 853218.0, "emergency": 50513.0, "waiting": 204031.0, "planned": 118586.0, "others": 480088.0}, {"Diagnosis code and description": "Z00-Z99 (Health Status Factors)", "Year": 2024, "Finished Admission Episodes": 900478.0, "emergency": 57791.0, "waiting": 228467.0, "planned": 121908.0, "others": 492312.0}];
+
+const YEARS = [2019,2020,2021,2022,2023,2024];
+const DIAGS = [...new Set(RAW.map(d => d["Diagnosis code and description"]))];
+const TYPES = ["Emergency","Waiting","Planned","Others"];
+const TKEYS = ["emergency","waiting","planned","others"];
+
+// ── COLORS ────────────────────────────────────────────────────────────────
+const YEAR_COL = [
+  "#f28482",  // 2019 – Soft Coral (Red)
+  "#f6bd60",  // 2020 – Muted Sandy Orange
+  "#fff9c4",  // 2021 – Soft Champagne (Pale Yellow)
+  "#84a59d",  // 2022 – Sage Green
+  "#a2d2ff",  // 2023 – Sky Blue
+  "#bdb2ff"   // 2024 – Soft Lavender (Violet)
+];
+
+const NODE_YEAR = Array(6).fill("#ffffff");
+const NODE_DIAG = Array(22).fill("#ffffff");
+const NODE_TYPE = Array(4).fill("#ffffff");
+
+function fmt(n) {
+  if (n >= 1e6) return (n/1e6).toFixed(2)+"M";
+  if (n >= 1e3) return (n/1e3).toFixed(1)+"K";
+  return Math.round(n).toLocaleString();
+}
+
+// ── STATE ─────────────────────────────────────────────────────────────────
+let activeYears = new Set(YEARS);
+let activeTypes = new Set(TYPES);
+let activeDiags = new Set(DIAGS); 
+let highlightKey = null;
+let hoverLink    = null;
+
+// ── CHIPS ─────────────────────────────────────────────────────────────────
+const ctrl = document.getElementById("controls");
+
+function addChips(label, items, colors, isOn, toggle) {
+  const container = document.createElement("div");
+  container.style.display = "contents";
+  
+  const sp = document.createElement("span");
+  sp.className = "lbl"; sp.textContent = label + ":"; 
+  ctrl.appendChild(sp);
+
+  items.forEach((item, i) => {
+    const c = document.createElement("div");
+    c.className = "chip" + (isOn(item) ? "" : " off");
+    c.textContent = item;
+    const col = colors[i % colors.length];
+    c.style.color = col;
+    c.style.borderColor = col;
+    c.style.background = col + "1a";
+    c.dataset.key = String(item);
+    c.dataset.group = label; // Track which group it belongs to
+    c.addEventListener("click", () => { toggle(item); syncChips(); render(); });
+    ctrl.appendChild(c);
+  });
+}
+
+// Add Year chips
+addChips("Year", YEARS, YEAR_COL,
+  y => activeYears.has(y),
+  y => activeYears.has(y) ? activeYears.delete(y) : activeYears.add(y));
+
+// Add Type chips
+addChips("Type", TYPES, NODE_TYPE,
+  t => activeTypes.has(t),
+  t => activeTypes.has(t) ? activeTypes.delete(t) : activeTypes.add(t));
+
+// Add Diagnosis chips
+addChips("Diagnosis", DIAGS, NODE_DIAG,
+  d => activeDiags.has(d),
+  d => activeDiags.has(d) ? activeDiags.delete(d) : activeDiags.add(d));
+
+const rb = document.createElement("button");
+rb.id = "reset"; rb.textContent = "Reset Filters";
+rb.addEventListener("click", () => {
+  activeYears = new Set(YEARS); 
+  activeTypes = new Set(TYPES);
+  activeDiags = new Set(DIAGS);
+  highlightKey = null; syncChips(); render();
+});
+ctrl.appendChild(rb);
+
+function syncChips() {
+  ctrl.querySelectorAll(".chip").forEach(c => {
+    const k = c.dataset.key;
+    const group = c.dataset.group;
+    let on = false;
+    if (group === "Year") on = activeYears.has(+k);
+    else if (group === "Type") on = activeTypes.has(k);
+    else if (group === "Diagnosis") on = activeDiags.has(k);
+    c.classList.toggle("off", !on);
+  });
+}
+
+// ── CANVAS ────────────────────────────────────────────────────────────────
+const wrap = document.getElementById("wrap");
+const bgC  = document.getElementById("bg"),  fgC = document.getElementById("fg");
+const bgX  = bgC.getContext("2d"),           fgX = fgC.getContext("2d");
+
+function resize() {
+  const W = wrap.clientWidth, H = wrap.clientHeight;
+  [bgC, fgC].forEach(c => {
+    c.width = W; c.height = H;
+    c.style.width = W+"px"; c.style.height = H+"px";
+  });
+}
+
+// ── LAYOUT ────────────────────────────────────────────────────────────────
+const NW=18, GAP=3, PL=14, PR=14, PT=20, PB=6;
+const MIN_LINK = 1.0;  
+
+function buildCol(keys, totals, cx, colors) {
+  const H = bgC.height;
+  const usH = H - PT - PB - GAP*(keys.length-1);
+  const tot = keys.reduce((s,k)=>s+(totals[k]||0),0) || 1;
+  let y = PT;
+  return keys.map((key,i) => {
+    const val = totals[key]||0;
+    const h   = Math.max(2, val/tot * usH);
+    const nd  = { key, val, h, x:cx, y, color:colors[i%colors.length] };
+    y += h + GAP;
+    return nd;
+  });
+}
+
+// ── RENDER ────────────────────────────────────────────────────────────────
+let nodes = [], links = [];
+
+function render() {
+  const W = bgC.width, H = bgC.height;
+  if (!W || !H) return;
+  bgX.clearRect(0,0,W,H); fgX.clearRect(0,0,W,H);
+
+  const rows = RAW.filter(d => 
+    activeYears.has(d.Year) && 
+    activeDiags.has(d["Diagnosis code and description"])
+  );
+  
+  const yTot={}, dTot={}, tTot={};
+  rows.forEach(d => {
+    const yr = d.Year;
+    const dg = d["Diagnosis code and description"];
+    const fae = d["Finished Admission Episodes"] || 0;
+    
+    yTot[yr] = (yTot[yr] || 0) + fae;
+    dTot[dg] = (dTot[dg] || 0) + fae;
+    
+    TKEYS.forEach((tk, ti) => {
+      const typeName = TYPES[ti];
+      if (!activeTypes.has(typeName)) return;
+      tTot[typeName] = (tTot[typeName] || 0) + (d[tk] || 0);
+    });
+  });
+
+  const yearArr = YEARS.filter(y => activeYears.has(y) && (yTot[y] > 0));
+  const diagArr = DIAGS.filter(d => activeDiags.has(d) && (dTot[d] > 0));
+  const typeArrF = TYPES.filter(t => activeTypes.has(t) && (tTot[t] > 0));
+
+  const x0 = PL, x2 = W - PR - NW, x1 = x0 + Math.round((x2 - x0 - NW) * 0.40) + NW;
+
+  const yNodes = buildCol(yearArr, yTot, x0, NODE_YEAR);
+  const dNodes = buildCol(diagArr, dTot, x1, NODE_DIAG);
+  const tNodes = buildCol(typeArrF, tTot, x2, NODE_TYPE);
+
+  nodes = [...yNodes, ...dNodes, ...tNodes];
+  const nMap = {};
+  nodes.forEach(n => nMap[n.key] = n);
+
+  // ── Build links ──────────────────────────────────────────────────
+  links = [];
+  const offYR={}, offDI={}, offDO={}, offTI={};
+  yearArr.forEach(y => offYR[y] = 0);
+  diagArr.forEach(d => { offDI[d] = 0; offDO[d] = 0; });
+  typeArrF.forEach(t => offTI[t] = 0);
+
+  // Pass A: Year → Diag
+  yearArr.forEach(yr => {
+    const yn = nMap[yr];
+    const col = YEAR_COL[YEARS.indexOf(yr)];
+    diagArr.forEach(dg => {
+      const dn = nMap[dg];
+      const row = rows.find(d => d.Year === yr && d["Diagnosis code and description"] === dg);
+      const val = row ? (row["Finished Admission Episodes"] || 0) : 0;
+      if (!val) return;
+      const swR = (val / (yTot[yr] || 1)) * yn.h;
+      const twR = (val / (dTot[dg] || 1)) * dn.h;
+      links.push({
+        kind: "yd", yearKey: yr, label: `Year ${yr} → ${dg}`, val, col,
+        sx: yn.x + NW, sy: yn.y + offYR[yr], swR, swV: Math.max(MIN_LINK, swR),
+        tx: dn.x, ty: dn.y + offDI[dg], twR, twV: Math.max(MIN_LINK, twR),
+        srcKey: yr, tgtKey: dg
+      });
+      offYR[yr] += swR; offDI[dg] += twR;
+    });
+  });
+
+  // Pass B: Diag → Type
+  const dtLinks = [];
+  diagArr.forEach(dg => {
+    const dn = nMap[dg];
+    yearArr.forEach(yr => {
+      const col = YEAR_COL[YEARS.indexOf(yr)];
+      const row = rows.find(d => d.Year === yr && d["Diagnosis code and description"] === dg);
+      if (!row) return;
+      typeArrF.forEach(tp => {
+        const ti = TYPES.indexOf(tp);
+        const val = (row[TKEYS[ti]] || 0);
+        if (!val) return;
+        const swR = (val / (dTot[dg] || 1)) * dn.h;
+        dtLinks.push({
+          kind: "dt", yearKey: yr, label: `Year ${yr} · ${dg} → ${tp}`, val, col,
+          sx: dn.x + NW, sy: dn.y + offDO[dg], swR, swV: Math.max(MIN_LINK, swR),
+          tx: null, ty: null, srcKey: dg, tgtKey: tp, _tp: tp
+        });
+        offDO[dg] += swR;
+      });
+    });
+  });
+
+  const dtMap = {};
+  dtLinks.forEach(lk => { dtMap[`${lk.srcKey}|${lk.yearKey}|${lk._tp}`] = lk; });
+
+  yearArr.forEach(yr => {
+    typeArrF.forEach(tp => {
+      const tn = nMap[tp];
+      diagArr.forEach(dg => {
+        const lk = dtMap[`${dg}|${yr}|${tp}`];
+        if (!lk) return;
+        const twR = (lk.val / (tTot[tp] || 1)) * tn.h;
+        lk.tx = tn.x; 
+        lk.ty = tn.y + offTI[tp];
+        lk.twR = twR; 
+        lk.twV = Math.max(MIN_LINK, twR);
+        offTI[tp] += twR;
+      });
+    });
+  });
+
+  dtLinks.filter(lk => lk.tx !== null).forEach(lk => links.push(lk));
+
+  // ── DRAWING ──────────────────────────────────────────────────────
+  const ctx = bgX; ctx.save();
+  links.forEach(lk => { if (!isConnected(lk)) drawLink(ctx, lk, 0.06); });
+  links.forEach(lk => { if (isConnected(lk)) drawLink(ctx, lk, 0.50); });
+
+  ctx.font = "10px Segoe UI,sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = "#444";
+  [{x:x0+NW/2,t:"Year"},{x:x1+NW/2,t:"Diagnosis"},{x:x2+NW/2,t:"Admission Type"}]
+    .forEach(h => ctx.fillText(h.t, h.x, PT-5));
+
+  nodes.forEach(n => {
+    const dim = highlightKey !== null && String(n.key) !== String(highlightKey);
+    ctx.globalAlpha = dim ? 0.15 : 1;
+    ctx.fillStyle = n.color;
+    rRect(ctx, n.x, n.y, NW, Math.max(2, n.h), 2); ctx.fill();
+    ctx.globalAlpha = 1;
+
+    if (n.h < 6) return;
+    ctx.fillStyle = dim ? "#2a2a2a" : "#bbb";
+    ctx.font = "9px Segoe UI,sans-serif";
+    const right = n.x > W/2;
+    ctx.textAlign = right ? "left" : "right";
+    const lx = right ? n.x+NW+4 : n.x-4;
+    const ly = n.y+n.h/2+3;
+    let label = String(n.key);
+    if (n.h < 20) label = label.split(" ")[0];
+    ctx.fillText(label, lx, ly);
+  });
+  ctx.restore();
+  drawHover();
+}
+
+function isConnected(lk) {
+  if (highlightKey === null) return true;
+  
+  if (typeof highlightKey === 'string') {
+    const hk = highlightKey;
+    return String(lk.srcKey) === hk || String(lk.tgtKey) === hk || String(lk.yearKey) === hk;
+  }
+  
+  if (typeof highlightKey === 'object') {
+    // Show the specific Year -> Diagnosis link AND all Diagnosis -> Type links for that pair
+    const matchYD = (lk.kind === "yd" && lk.yearKey === highlightKey.yr && lk.tgtKey === highlightKey.dg);
+    const matchDT = (lk.kind === "dt" && lk.yearKey === highlightKey.yr && lk.srcKey === highlightKey.dg);
+    return matchYD || matchDT;
+  }
+  return false;
+}
+
+function drawLink(ctx, lk, alpha) {
+  const {sx,sy,swV,tx,ty,twV,col}=lk;
+  if (tx===null) return;
+  const mx=(sx+tx)/2;
+  ctx.save();
+  ctx.globalAlpha=alpha;
+  ctx.fillStyle=col;
+  ctx.beginPath();
+  ctx.moveTo(sx, sy);
+  ctx.bezierCurveTo(mx,sy, mx,ty, tx,ty);
+  ctx.lineTo(tx, ty+twV);
+  ctx.bezierCurveTo(mx,ty+twV, mx,sy+swV, sx,sy+swV);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawHover() {
+  fgX.clearRect(0,0,fgC.width,fgC.height);
+  if (!hoverLink) return;
+  drawLink(fgX, hoverLink, 0.90);
+  // white edge highlight
+  const {sx,sy,swV,tx,ty,twV}=hoverLink;
+  if (tx===null) return;
+  const mx=(sx+tx)/2;
+  fgX.save();
+  fgX.strokeStyle="#fff"; fgX.lineWidth=0.7; fgX.globalAlpha=0.28;
+  fgX.beginPath();
+  fgX.moveTo(sx,sy); fgX.bezierCurveTo(mx,sy,mx,ty,tx,ty);
+  fgX.moveTo(sx,sy+swV); fgX.bezierCurveTo(mx,sy+swV,mx,ty+twV,tx,ty+twV);
+  fgX.stroke(); fgX.restore();
+}
+
+function rRect(ctx,x,y,w,h,r) {
+  r=Math.min(r,h/2,w/2);
+  ctx.beginPath();
+  ctx.moveTo(x+r,y); ctx.lineTo(x+w-r,y); ctx.quadraticCurveTo(x+w,y,x+w,y+r);
+  ctx.lineTo(x+w,y+h-r); ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+  ctx.lineTo(x+r,y+h); ctx.quadraticCurveTo(x,y+h,x,y+h-r);
+  ctx.lineTo(x,y+r); ctx.quadraticCurveTo(x,y,x+r,y); ctx.closePath();
+}
+
+// ── HIT TEST ──────────────────────────────────────────────────────────────
+function hitNode(mx,my) {
+  for (const n of nodes)
+    if (mx>=n.x&&mx<=n.x+NW&&my>=n.y&&my<=n.y+n.h) return n;
+  return null;
+}
+
+function cubicY(t,a,b,c,d) {
+  const m=1-t;
+  return m*m*m*a + 3*m*m*t*b + 3*m*t*t*c + t*t*t*d;
+}
+
+function inLink(lk,mx,my) {
+  const {sx,sy,swV,tx,ty,twV}=lk;
+  if (tx===null||mx<sx||mx>tx) return false;
+  const t=(mx-sx)/(tx-sx);
+  const mid=(sx+tx)/2;
+  const topY=cubicY(t,sy,sy,ty,ty);
+  const botY=cubicY(t,sy+swV,sy+swV,ty+twV,ty+twV);
+  return my>=Math.min(topY,botY)-1 && my<=Math.max(topY,botY)+1;
+}
+
+// ── EVENTS ────────────────────────────────────────────────────────────────
+const tip = document.getElementById("tip");
+
+fgC.addEventListener("mousemove", e => {
+  const r = fgC.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+  const nd = hitNode(mx, my);
+  
+  if (nd) {
+    hoverLink = null; drawHover();
+    tip.style.display = "block";
+    tip.innerHTML = `<b>${nd.key}</b><br>Total Episodes: <b>${fmt(nd.val)}</b>`;
+    moveTip(e); fgC.style.cursor = "pointer"; return;
+  }
+
+  let found = null;
+  for (let i = links.length - 1; i >= 0; i--) {
+    if (inLink(links[i], mx, my)) { found = links[i]; break; }
+  }
+
+  if (found !== hoverLink) { hoverLink = found; drawHover(); }
+
+  if (found) {
+    tip.style.display = "block";
+    const col = found.col;
+    let detailHtml = "";
+
+    if (found.kind === "yd") {
+      const row = RAW.find(d => d.Year === found.yearKey && d["Diagnosis code and description"] === found.tgtKey);
+      if (row) {
+        detailHtml = `<div style="margin-top:5px; border-top:1px solid #333; padding-top:5px; font-size:11px;">`;
+        TKEYS.forEach((tk, i) => {
+          const val = row[tk] || 0;
+          const perc = ((val / found.val) * 100).toFixed(1);
+          detailHtml += `• ${TYPES[i]}: <b>${fmt(val)}</b> <span style="color:#888">(${perc}%)</span><br>`;
+        });
+        detailHtml += `</div>`;
+      }
+      
+      tip.innerHTML = `
+        <span class="dot" style="background:${col}"></span>
+        <b>${found.yearKey} → ${found.tgtKey}</b><br>
+        Total: <b>${fmt(found.val)}</b>
+        ${detailHtml}`;
+
+    } else {
+      const row = RAW.find(d => d.Year === found.yearKey && d["Diagnosis code and description"] === found.srcKey);
+      const parentTotal = row ? row["Finished Admission Episodes"] : 0;
+      const percOfDiag = parentTotal ? ((found.val / parentTotal) * 100).toFixed(1) : 0;
+
+      tip.innerHTML = `
+        <span class="dot" style="background:${col}"></span>
+        <b>${found.srcKey} (${found.yearKey}) → ${found.tgtKey}</b><br>
+        Episodes: <b>${fmt(found.val)}</b><br>
+        <span style="font-size:11px; color:#888;">
+          In ${found.yearKey}, <b>${percOfDiag}%</b> of all patients were admitted for  ${found.srcKey} conditions.<br> 
+        </span>`;
+    }
+
+    moveTip(e); fgC.style.cursor = "crosshair";
+  } else {
+    tip.style.display = "none"; fgC.style.cursor = "default";
+  }
+});
+
+fgC.addEventListener("mouseleave",()=>{
+  tip.style.display="none"; hoverLink=null; drawHover();
+});
+
+fgC.addEventListener("click", e => {
+  const r = fgC.getBoundingClientRect();
+  const mx = e.clientX - r.left, my = e.clientY - r.top;
+  
+  const nd = hitNode(mx, my);
+  if (nd) {
+    highlightKey = (String(highlightKey) === String(nd.key)) ? null : String(nd.key);
+    render();
+    return;
+  }
+
+  let foundLk = null;
+  for (let i = links.length - 1; i >= 0; i--) {
+    if (inLink(links[i], mx, my)) { foundLk = links[i]; break; }
+  }
+
+  if (foundLk) {
+    const yr = foundLk.yearKey;
+    const dg = (foundLk.kind === "yd") ? foundLk.tgtKey : foundLk.srcKey;
+    
+    if (highlightKey && highlightKey.yr === yr && highlightKey.dg === dg) {
+      highlightKey = null;
+    } else {
+      highlightKey = { yr, dg };
+    }
+    render();
+  }
+});
+function moveTip(e){
+  const tw=tip.offsetWidth,th=tip.offsetHeight;
+  let lx=e.clientX+15,ly=e.clientY-th/2;
+  if (lx+tw>window.innerWidth) lx=e.clientX-tw-15;
+  if (ly<4) ly=4; if (ly+th>window.innerHeight) ly=window.innerHeight-th-4;
+  tip.style.left=lx+"px"; tip.style.top=ly+"px";
+}
+
+window.addEventListener("resize",()=>{resize();render();});
+resize();
+requestAnimationFrame(()=>{resize();render();});
+</script>
+</body>
+</html>
